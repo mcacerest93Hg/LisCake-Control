@@ -7,6 +7,9 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -33,13 +36,34 @@ jobs:
       - name: Extract LisCake project
         run: |
           mkdir -p source
-          ZIP_FILE=$(find . -maxdepth 1 -type f -iname '*.zip' -print -quit)
-          if [ -z "$ZIP_FILE" ]; then
-            echo "No se encontró el archivo ZIP"
+
+          ZIP_FILE="LisCakeControl-para-compilar-en-la-nube1.zip"
+
+          if [ ! -f "$ZIP_FILE" ]; then
+            echo "No se encontró el ZIP nuevo: $ZIP_FILE"
+            echo "Archivos ZIP disponibles:"
+            find . -maxdepth 1 -iname '*.zip'
             exit 1
           fi
+
           unzip -q "$ZIP_FILE" -d source
-          ls -la source/LisCakeControl
+
+          PROJECT_DIR=$(find source -type f -name settings.gradle.kts -printf '%h\n' | head -n 1)
+
+          if [ -z "$PROJECT_DIR" ]; then
+            PROJECT_DIR=$(find source -type f -name settings.gradle -printf '%h\n' | head -n 1)
+          fi
+
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "No se encontró el proyecto Gradle"
+            find source -maxdepth 5 -type f
+            exit 1
+          fi
+
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Proyecto encontrado en: $PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -47,11 +71,11 @@ jobs:
           gradle-version: '8.9'
 
       - name: Build LisCake APK
-        run: gradle --no-daemon -p source/LisCakeControl assembleDebug
+        run: gradle --no-daemon -p "$PROJECT_DIR" assembleDebug
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: LisCakeControl-APK
-          path: source/LisCakeControl/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
